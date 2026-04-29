@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>SafeExam - Anti Nyontek</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Library QR Code Scanner -->
+    <script src="https://unpkg.com/html5-qrcode"></script>
+    <style>
+        /* Mencegah seleksi teks dan interaksi yang tidak diinginkan */
+        * {
+            -webkit-tap-highlight-color: transparent;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        body {
+            overflow: hidden;
+            background-color: #f3f4f6;
+        }
+        #exam-frame {
+            width: 100%;
+            height: calc(100vh - 64px);
+            border: none;
+            background: white;
+        }
+        .warning-overlay {
+            display: none;
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0, 0, 0, 0.95);
+            color: white;
+            z-index: 9999;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            text-align: center;
+            padding: 30px;
+        }
+        .pulse-red {
+            animation: pulse 2s infinite;
+        }
+        @keyframes pulse {
+            0% { box-shadow: 0 0 0 0 rgba(220, 38, 38, 0.7); }
+            70% { box-shadow: 0 0 0 20px rgba(220, 38, 38, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(220, 38, 38, 0); }
+        }
+        #reader {
+            width: 100%;
+            min-height: 250px;
+            background: #000;
+        }
+    </style>
+</head>
+<body class="font-sans">
+
+    <!-- SCREEN 0: Peraturan Ujian -->
+    <div id="rules-screen" class="min-h-screen flex flex-col items-center justify-center p-6 bg-blue-600 text-white">
+        <div class="max-w-md w-full bg-white text-gray-800 rounded-3xl shadow-2xl p-8">
+            <div class="text-center mb-6">
+                <div class="bg-blue-100 w-16 h-16 rounded-full flex items-center justify-center mx-auto mb-4">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-8 w-8 text-blue-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+                    </svg>
+                </div>
+                <h1 class="text-2xl font-black uppercase tracking-tight">Peraturan Ujian</h1>
+                <p class="text-gray-500 text-sm italic">Mohon baca dengan teliti sebelum memulai</p>
+            </div>
+
+            <ul class="space-y-4 text-sm mb-8">
+                <li class="flex gap-3">
+                    <span class="bg-blue-600 text-white w-6 h-6 rounded-full flex-shrink-0 flex items-center justify-center font-bold text-xs">1</span>
+                    <p>Dilarang keluar dari aplikasi atau berpindah tab.</p>
+                </li>
+                <li class="flex gap-3">
+                    <span class="bg-blue-600 text-white w-6 h-6 rounded-full flex-shrink-0 flex items-center justify-center font-bold text-xs">2</span>
+                    <p>Dilarang mengambil tangkapan layar (screenshot).</p>
+                </li>
+                <li class="flex gap-3">
+                    <span class="bg-blue-600 text-white w-6 h-6 rounded-full flex-shrink-0 flex items-center justify-center font-bold text-xs">3</span>
+                    <p>Sistem akan mengeluarkan suara peringatan jika terdeteksi pelanggaran.</p>
+                </li>
+            </ul>
+
+            <div class="space-y-3">
+                <label class="flex items-center gap-3 cursor-pointer p-3 border rounded-xl hover:bg-gray-50 transition">
+                    <input type="checkbox" id="agree-checkbox" class="w-5 h-5 accent-blue-600">
+                    <span class="text-xs font-semibold">Saya setuju dan siap mengikuti aturan.</span>
+                </label>
+                <button onclick="goToScanner()" id="btn-start-scanner" disabled class="w-full bg-gray-300 text-white font-bold py-4 rounded-xl cursor-not-allowed transition-all shadow-lg">
+                    LANJUT KE SCANNER
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- SCREEN 1: Setup & QR Scanner -->
+    <div id="setup-screen" class="hidden min-h-screen flex flex-col items-center justify-center p-6">
+        <div class="max-w-md w-full bg-white rounded-3xl shadow-2xl p-8 text-center border-b-4 border-blue-600">
+            <h1 class="text-2xl font-black text-gray-800 mb-2 uppercase tracking-tight">Pindai Soal</h1>
+            <p class="text-gray-500 text-sm mb-6">Izinkan akses kamera jika muncul permintaan</p>
+            
+            <div id="reader" class="overflow-hidden rounded-2xl mb-6"></div>
+            
+            <div class="space-y-4">
+                <input type="text" id="url-input" placeholder="Atau tempel link manual..." 
+                    class="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none text-sm">
+                <button onclick="handleManualStart()" 
+                    class="w-full bg-blue-600 text-white font-bold py-4 rounded-xl hover:bg-blue-700 transition-all">
+                    MULAI UJIAN
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- SCREEN 2: Exam View -->
+    <div id="exam-screen" class="hidden h-screen flex flex-col bg-white">
+        <nav class="h-16 bg-white border-b flex items-center justify-between px-6">
+            <div class="flex items-center gap-3">
+                <div class="w-3 h-3 rounded-full bg-green-500 animate-ping"></div>
+                <span class="font-bold text-gray-800 text-sm">SESI AKTIF</span>
+                <span id="violation-badge" class="hidden bg-red-100 text-red-600 text-[10px] font-black px-2 py-1 rounded-md uppercase border border-red-200">
+                    Pelanggaran: <span id="violation-count">0</span>
+                </span>
+            </div>
+            <button onclick="confirmExit()" class="text-gray-400 hover:text-red-600">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
+                </svg>
+            </button>
+        </nav>
+        <iframe id="exam-frame" src="" allow="camera; microphone; display-capture"></iframe>
+    </div>
+
+    <!-- WARNING OVERLAY -->
+    <div id="warning-overlay" class="warning-overlay">
+        <div class="p-8 bg-white rounded-3xl text-gray-900 max-w-sm w-full pulse-red">
+            <h2 class="text-3xl font-black text-red-600 mb-2 uppercase">Pelanggaran!</h2>
+            <p class="text-gray-600 mb-6 font-medium">Anda terdeteksi keluar dari halaman ujian.</p>
+            <button onclick="resumeExam()" class="w-full bg-gray-900 text-white px-8 py-4 rounded-2xl font-black">KEMBALI KE SOAL</button>
+        </div>
+    </div>
+
+    <script>
+        let violations = 0;
+        let examActive = false;
+        let html5QrCode = null;
+        let audioContext = null;
+
+        // Inisialisasi Audio untuk peringatan
+        function playWarningSound() {
+            try {
+                if (!audioContext) audioContext = new (window.AudioContext || window.webkitAudioContext)();
+                const oscillator = audioContext.createOscillator();
+                const gainNode = audioContext.createGain();
+                oscillator.type = 'square';
+                oscillator.frequency.setValueAtTime(600, audioContext.currentTime);
+                gainNode.gain.setValueAtTime(0.1, audioContext.currentTime);
+                oscillator.connect(gainNode);
+                gainNode.connect(audioContext.destination);
+                oscillator.start();
+                oscillator.stop(audioContext.currentTime + 0.3);
+            } catch (e) { console.error("Audio error", e); }
+        }
+
+        // Kontrol checkbox
+        document.getElementById('agree-checkbox').addEventListener('change', function(e) {
+            const btn = document.getElementById('btn-start-scanner');
+            btn.disabled = !e.target.checked;
+            btn.className = e.target.checked 
+                ? "w-full bg-blue-600 text-white font-bold py-4 rounded-xl hover:bg-blue-700 transition-all shadow-lg"
+                : "w-full bg-gray-300 text-white font-bold py-4 rounded-xl cursor-not-allowed transition-all shadow-lg";
+        });
+
+        async function goToScanner() {
+            // Aktifkan AudioContext saat interaksi pertama
+            if (!audioContext) audioContext = new (window.AudioContext || window.webkitAudioContext)();
+            
+            document.getElementById('rules-screen').classList.add('hidden');
+            document.getElementById('setup-screen').classList.remove('hidden');
+            
+            startScanner();
+        }
+
+        function startScanner() {
+            // Pastikan elemen #reader ada sebelum inisialisasi
+            if (!html5QrCode) {
+                html5QrCode = new Html5Qrcode("reader");
+            }
+
+            const config = { 
+                fps: 10, 
+                qrbox: { width: 250, height: 250 },
+                aspectRatio: 1.0
+            };
+
+            // Mencoba inisialisasi kamera belakang
+            html5QrCode.start(
+                { facingMode: "environment" }, 
+                config, 
+                onScanSuccess
+            ).catch(err => {
+                console.error("Gagal memulai kamera", err);
+                // Fallback jika environment (kamera belakang) gagal, coba kamera apa saja yang tersedia
+                html5QrCode.start(
+                    { facingMode: "user" }, 
+                    config, 
+                    onScanSuccess
+                ).catch(err2 => {
+                    alert("Kamera tidak dapat diakses. Pastikan Anda memberikan izin kamera di browser dan menggunakan protokol HTTPS.");
+                });
+            });
+        }
+
+        function onScanSuccess(decodedText) {
+            if (decodedText.includes("docs.google.com/forms")) {
+                stopScannerAndStart(decodedText);
+            } else {
+                alert("QR Code bukan link Google Form!");
+            }
+        }
+
+        async function stopScannerAndStart(url) {
+            if (html5QrCode && html5QrCode.isScanning) {
+                await html5QrCode.stop();
+            }
+            startExam(url);
+        }
+
+        function handleManualStart() {
+            const url = document.getElementById('url-input').value;
+            if (url) stopScannerAndStart(url);
+            else alert("Masukkan link manual");
+        }
+
+        function startExam(url) {
+            const elem = document.documentElement;
+            if (elem.requestFullscreen) elem.requestFullscreen();
+            else if (elem.webkitRequestFullscreen) elem.webkitRequestFullscreen();
+
+            document.getElementById('setup-screen').classList.add('hidden');
+            document.getElementById('exam-screen').classList.remove('hidden');
+            document.getElementById('exam-frame').src = url;
+            
+            examActive = true;
+            initSecurity();
+        }
+
+        function initSecurity() {
+            document.addEventListener("visibilitychange", () => {
+                if (document.hidden && examActive) triggerViolation();
+            });
+            window.onblur = () => {
+                if (examActive) triggerViolation();
+            };
+            document.addEventListener('contextmenu', e => e.preventDefault());
+            document.addEventListener('keydown', (e) => {
+                if (e.ctrlKey || e.key === "F12") {
+                    e.preventDefault();
+                    triggerViolation();
+                }
+            });
+        }
+
+        function triggerViolation() {
+            violations++;
+            playWarningSound();
+            document.getElementById('violation-badge').classList.remove('hidden');
+            document.getElementById('violation-count').innerText = violations;
+            document.getElementById('warning-overlay').style.display = 'flex';
+        }
+
+        function resumeExam() {
+            document.getElementById('warning-overlay').style.display = 'none';
+            if (!document.fullscreenElement && !document.webkitFullscreenElement) {
+                document.documentElement.requestFullscreen().catch(() => {});
+            }
+        }
+
+        function confirmExit() {
+            if (confirm("Pastikan sudah SUBMIT. Keluar sekarang?")) location.reload();
+        }
+
+        // Blokir tombol back
+        window.history.pushState(null, null, window.location.href);
+        window.onpopstate = () => window.history.go(1);
+    </script>
+</body>
+</html>
